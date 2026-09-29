@@ -1,102 +1,86 @@
-# BirdRecorder Repository
+# BirdRecorder models and examples
 
-## Public BirdRecorder Models and Algorithms
+This repository contains standalone training, inference and evaluation scripts for grayscale crop classification and single-class SSD300 detection. The existing introductory notebook and small NumPy example arrays remain in `Classification/`.
 
-This repository contains various models and algorithms developed as part of the BirdRecorder project, aimed at facilitating bird monitoring and research. It includes state-of-the-art techniques for bird detection, classification, and recognition.
+## Layout
 
----
-
-## Classification Birds CNN
-
-The **Classification Birds CNN** project implements a Convolutional Neural Network (CNN) for bird image classification, with a particular focus on distinguishing the red kite from other classes. The project demonstrates:
-
-- **Data Loading & Preprocessing:**  
-  Loading training and validation data from `.npy` files, expanding grayscale images to include a channel, and normalizing pixel values.
-
-- **Model Definition:**  
-  Defining a CNN architecture using TensorFlow/Keras with optional support for distributed training (MultiWorker/MultiGPU).
-
-- **Training with Data Augmentation:**  
-  Utilizing `ImageDataGenerator` to augment data during training. The training loop supports dynamic learning rate adjustments, checkpointing, and live plotting of training progress.
-
-- **Evaluation & Visualization:**  
-  Evaluating the trained model on the validation set and displaying sample predictions with visual cues (e.g., colored borders indicating correct/incorrect classifications).
-
----
-
-## Repository Structure
-
-```
-BirdRecorder/
-├── classification_birds_cnn/
-│   ├── birds_cnn.ipynb       # Main notebook/script for the CNN model
-│   ├── data/                 # Directory containing .npy sample files
-│   │   ├── bird_classification_train_data.npy
-│   │   ├── bird_classification_train_targets.npy
-│   │   ├── bird_classification_val_data.npy
-│   │   └── bird_classification_val_targets.npy
-│   ├── weights/              # Directory where model weights and full model are saved
-│   └── README.md             # This README file
-└── ...                       # Other BirdRecorder projects and scripts
+```text
+Classification/
+  01_birds_cnn.ipynb       introductory notebook
+  models.py                seven-convolution and MobileNetV2 classifiers
+  train.py                 train from four NumPy arrays
+  predict.py               classify grayscale crops
+  data/                    small example arrays
+  weights/                 local checkpoints (ignored by Git)
+Detection/
+  model.py                 SSD300 with a ResNet-34 backbone
+  ssd_boxes.py             8,732 default boxes and decoder
+  train.py                 train from COCO-style images and annotations
+  predict.py               tiled RGB inference and GREEDYNMM fusion
+  evaluate.py              per-image one-to-one box matching
+  weights/                 model-only checkpoint and local training files
 ```
 
----
+## Installation
 
-## Requirements
-
-- Python 3.7+
-- TensorFlow 2.x
-- NumPy
-- Matplotlib
-- IPython
-- scikit-learn
-- seaborn
-
-It is recommended to use a virtual environment. Install the required dependencies using:
+Use a Python environment supported by your installed TensorFlow and PyTorch wheels. Install only the dependencies for the examples you intend to run:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-detection.txt
 ```
 
+GPU builds of PyTorch may require a platform-specific installation. `Detection/evaluate.py` needs only Python's standard library.
+For the introductory notebook, install `requirements-notebook.txt` as well.
 
----
+## Crop classification
 
-## Usage
+Each data array contains 128 × 128 grayscale crops with pixel intensities in `[0, 255]`. Each target array contains one-hot rows in a consistent class order. The supplied `Classification/data/` arrays are small examples for trying the scripts, not a full training set.
 
-1. **Data Preparation:**  
-   Ensure that the sample `.npy` files are placed in the `data/` directory as specified.
+```bash
+python Classification/train.py --data Classification/data --model seven_conv \
+  --epochs-first 30 --epochs-second 10
+python Classification/train.py --data Classification/data --model mobilenet_v2 \
+  --imagenet-weights --epochs-first 30 --epochs-second 10
+python Classification/predict.py crop.png --model seven_conv \
+  --weights Classification/weights/seven_conv.weights.h5
+```
 
-2. **Run the Notebook/Script:**  
-   Open and run the `birds_cnn.ipynb` notebook (or execute the corresponding `.py` script) to start training.  
-   The script supports both single-GPU/CPU and distributed training (MultiWorker/MultiGPU).  
-   Adjust training parameters and augmentation settings in the code as needed.
+Both models use batch size 256 by default, L2 coefficient `1e-8`, dropout `0.35`, Adam learning rates `1e-6` then `1e-7`, and validation-loss checkpointing. Augmentation uses shifts of 20 pixels, shear of 8 degrees, rotation of 180 degrees, brightness `[0.5, 1.5]`, and zoom factor `0.5`. The second learning-rate phase is optional and loads the first phase's best weights. `Classification/models.py` builds the exact layer layouts used by these scripts; the introductory notebook has its own simpler example architecture.
 
-3. **Evaluation:**  
-   After training, the model is evaluated on the validation set. Sample predictions are displayed with visual cues indicating correct and incorrect classifications.
+Prediction labels default to `class_0` through `class_3`. If you pass `--classes`, the names must follow the target-column order of the specific weights file. Do not infer class order from the file name.
 
----
+## SSD300 detection
 
-## Reproducibility
+The included `Detection/weights/epoch_10_model.pt` contains the selected single-class SSD300 model weights. The larger original training checkpoint is kept locally and ignored by Git. The scripts construct a ResNet-34 backbone with one foreground class and one background class.
 
-For reproducibility, please refer to the provided `requirements.txt` file for dependency versions. Random seeds are set where applicable to ensure consistent results across runs.
+```bash
+python Detection/predict.py frame.png --confidence 0.40 --output Detection/results
+```
 
----
+Inference converts each input to RGB, normalizes channels with mean `(0.67746409, 0.67991948, 0.68414294)` and standard deviation `(0.24862374, 0.24328793, 0.24145033)`, divides it into 300 × 300 tiles with 10% overlap, and merges overlapping detections with GREEDYNMM at intersection-over-smaller-area `0.5`. The output is one text file per image with lines `avian confidence x1 y1 x2 y2`. Inputs that are Bayer mosaics need to be demosaiced before this RGB interface.
 
-## License
+The confidence threshold used for an evaluation set can be chosen independently of a tracking threshold. For example:
 
-This project is licensed under the MIT License.
+```bash
+python Detection/evaluate.py \
+  --ground-truth /path/to/input_testset/ground-truth \
+  --predictions /path/to/input_testset/detection-results \
+  --confidence 0.40 --iou 0.10
+```
 
----
+The evaluator ranks predictions within each image by confidence, greedily matches each annotated box at most once and reports TP, FP, FN, precision, recall, F1 and FP per image. Ground-truth class `sonstiges` is excluded by default. Detections overlapping an excluded annotation still count as false positives unless they match an included annotation. The two directories must contain files with the same basenames.
 
-## Acknowledgments
+Training accepts a COCO-style directory with `train2017/` images and `annotations/instances_train2017.json` (category ID `1`, xywh boxes). The standalone loader uses horizontal flips and PIL image resizing. It does not reproduce specialized DALI augmentation or distributed training behavior; resulting weights can differ from checkpoints trained with those pipelines.
 
-The authors thank Ursula Amann, Kay Ohnmeiss, Amit Skanda, Frank Musiol, and Herbert Stark for discussions. They also acknowledge funding from the German Federal Agency for Nature Conservation (grant no. 3518 86 010B), support from the state of Baden-Württemberg through the project BirdRecorderValid (grant no. L75 32102), and funding from the German Federal Ministry for Economic Affairs and Climate Action (grant no. 03EE2047A).
+```bash
+python Detection/train.py --data /path/to/coco-layout --epochs 100 \
+  --batch-size 32 --learning-rate 0.0026 --milestones 34 68
+```
 
----
+The SSD optimizer is SGD with momentum `0.9`, weight decay `5e-4`, and a learning-rate factor of `0.1` at epochs 34 and 68. It matches each ground-truth box to its best default box, uses IoU `> 0.5` for remaining positive matches, and trains with Smooth L1 location loss plus cross entropy with `3:1` hard-negative mining. An epoch checkpoint is saved after every epoch; select a checkpoint with a separate validation set.
+The ResNet-34 backbone starts from ImageNet weights and may download them on its first run; `--no-pretrained` starts from random weights.
 
-## Author
+## Weights and licenses
 
-**Nico Klar**  
-Center for Solar Energy and Hydrogen Research (ZSW)  
-Meitnerstraße 1, 70563 Stuttgart, Germany  
-Email: [nico.klar@zsw-bw.de](mailto:nico.klar@zsw-bw.de)
+The model-only SSD checkpoint is included. Larger training checkpoints, classifier weight files, generated detections and local Python environments are ignored by Git. See the README files in both `weights/` directories for expected names and formats. The repository's own license is AGPL-3.0. `Detection/model.py` and the derived box layout are based on NVIDIA's Apache-2.0 SSD300 implementation; see [Detection/THIRD_PARTY.md](Detection/THIRD_PARTY.md).

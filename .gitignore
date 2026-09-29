@@ -1,9 +1,13 @@
-# .gitignore
-
-# Ignore all contents of Classification/weights/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+.pytest_cache/
 Classification/weights/*
-Classification/.ipynb_checkpoints
-
-# But do not ignore the folder itself
+Detection/weights/*
+Detection/results/
 !Classification/weights/.gitkeep
-
+!Classification/weights/README.md
+!Detection/weights/.gitkeep
+!Detection/weights/README.md
+!Detection/weights/epoch_10_model.pt
