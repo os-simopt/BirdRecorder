@@ -1,5 +1,15 @@
 # BirdRecorder models and examples
 
+## Why BirdRecorder
+
+Wind power protects the climate, but turbines can kill protected birds. BirdRecorder is a camera-based system developed at ZSW (Zentrum für Sonnenenergie- und Wasserstoff-Forschung Baden-Württemberg), a non-profit research foundation. It is built to detect birds early enough that a turbine only has to slow down when there is a real risk. The focus so far is the red kite.
+
+- Development funded by the German Federal Agency for Nature Conservation (BfN) and the Baden-Württemberg Ministry of the Environment
+- Awarded "KI-Champion BW 2023"
+- Field campaign in wind farms started in 2026
+
+## About this repository
+
 This repository contains standalone training, inference and evaluation scripts for grayscale crop classification and single-class SSD300 detection. The existing introductory notebook and small NumPy example arrays remain in `Classification/`.
 
 ## Layout
